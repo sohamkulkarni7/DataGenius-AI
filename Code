@@ -1,0 +1,2415 @@
+import sys
+import re
+import pandas as pd
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+
+from PySide6.QtCore import Qt, QDate
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QWidget,
+    QVBoxLayout,
+    QGridLayout,
+    QScrollArea,
+    QHBoxLayout,
+    QFrame,
+    QLabel,
+    QPushButton,
+    QFileDialog,
+    QMessageBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QStackedWidget,
+    QTextEdit,
+    QAbstractItemView,
+    QSizePolicy,
+    QComboBox,
+    QDateEdit,
+    QInputDialog,
+    QLineEdit
+)
+
+
+class DataGeniusAI(QMainWindow):
+
+    def __init__(self):
+        super().__init__()
+
+        self.df = None
+        self.original_df = None
+        self.cleaning_history = []
+        self.dataset_name = "No dataset uploaded"
+
+        self.setWindowTitle("DataGenius AI | Business Data Platform")
+        self.setMinimumSize(1150, 750)
+        self.resize(1350, 850)
+
+        self.setStyleSheet("""
+            QMainWindow, QWidget {
+                background-color: #F5F7FB;
+                color: #1E293B;
+                font-family: Segoe UI;
+                font-size: 13px;
+            }
+
+            QFrame#Sidebar {
+                background-color: #FFFFFF;
+                border-right: 1px solid #E2E8F0;
+            }
+
+            QLabel#Brand {
+                color: #1D4ED8;
+                font-size: 23px;
+                font-weight: bold;
+            }
+
+            QLabel#PageTitle {
+                font-size: 25px;
+                font-weight: bold;
+                color: #172554;
+            }
+
+            QLabel#Subtitle {
+                color: #64748B;
+                font-size: 13px;
+            }
+
+            QLabel#SectionTitle {
+                font-size: 16px;
+                font-weight: bold;
+                color: #1E293B;
+            }
+
+            QPushButton {
+                background-color: #FFFFFF;
+                color: #334155;
+                border: 1px solid #D8E1EE;
+                border-radius: 8px;
+                padding: 10px 14px;
+                text-align: left;
+                font-weight: 600;
+            }
+
+            QPushButton:hover {
+                background-color: #F1F6FF;
+                border-color: #93B4F5;
+            }
+
+            QPushButton:pressed { background-color: #E5EEFF; }
+            QPushButton:disabled {
+                color: #94A3B8; background-color: #F1F5F9; border-color: #E2E8F0;
+            }
+            QComboBox, QDateEdit {
+                background-color: #FFFFFF; color: #1E293B;
+                border: 1px solid #D8E1EE; border-radius: 7px;
+                padding: 8px 10px; min-height: 20px;
+            }
+            QComboBox:hover, QDateEdit:hover { border-color: #93B4F5; }
+            QComboBox:focus, QDateEdit:focus { border: 1px solid #2563EB; }
+            QComboBox QAbstractItemView {
+                background-color: #FFFFFF; border: 1px solid #D8E1EE;
+                selection-background-color: #DBEAFE; selection-color: #1E3A8A; padding: 4px;
+            }
+            QScrollBar:vertical {
+                background: #F1F5F9; width: 10px; margin: 2px; border-radius: 5px;
+            }
+            QScrollBar::handle:vertical {
+                background: #CBD5E1; min-height: 28px; border-radius: 5px;
+            }
+            QScrollBar::handle:vertical:hover { background: #94A3B8; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+
+            QPushButton#NavButton {
+                border: none;
+                padding: 12px;
+                text-align: left;
+                font-size: 14px;
+                color: #475569;
+            }
+
+            QPushButton#NavButton:checked {
+                background-color: #EFF6FF;
+                color: #1D4ED8;
+                font-weight: bold;
+                border-radius: 7px;
+            }
+
+            QPushButton#PrimaryButton {
+                background-color: #2563EB;
+                color: white;
+                border: none;
+                font-weight: bold;
+                text-align: center;
+            }
+
+            QPushButton#PrimaryButton:hover {
+                background-color: #1D4ED8;
+            }
+
+            QPushButton#DangerButton {
+                color: #B91C1C;
+                background-color: #FEF2F2;
+                border: 1px solid #FECACA;
+            }
+
+            QFrame#Card {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 12px;
+            }
+
+            QFrame#Card QLabel {
+                background-color: transparent;
+            }
+
+            QPushButton {
+                min-height: 20px;
+            }
+
+            QTableWidget {
+                background-color: #FFFFFF;
+                alternate-background-color: #F8FAFC;
+                border: 1px solid #E2E8F0;
+                border-radius: 8px;
+                gridline-color: #E2E8F0;
+                selection-background-color: #DBEAFE;
+                selection-color: #1E3A8A;
+            }
+
+            QHeaderView::section {
+                background-color: #F1F5F9;
+                color: #334155;
+                padding: 10px;
+                border: none;
+                border-bottom: 1px solid #E2E8F0;
+                font-weight: bold;
+            }
+
+            QTextEdit {
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 8px;
+                padding: 10px;
+            }
+
+            QStatusBar {
+                background-color: #FFFFFF;
+                color: #64748B;
+                border-top: 1px solid #E2E8F0;
+            }
+        """)
+
+        self.build_interface()
+        self.update_dashboard()
+
+    # --------------------------------------------------
+    # MAIN INTERFACE
+    # --------------------------------------------------
+
+    def build_interface(self):
+
+        central = QWidget()
+        self.setCentralWidget(central)
+
+        main_layout = QHBoxLayout(central)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        # Sidebar
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setFixedWidth(235)
+
+        sidebar_layout = QVBoxLayout(self.sidebar)
+        sidebar_layout.setContentsMargins(15, 22, 15, 15)
+        sidebar_layout.setSpacing(8)
+
+        brand = QLabel("DataGenius AI")
+        brand.setObjectName("Brand")
+
+        brand_subtitle = QLabel("BUSINESS DATA PLATFORM")
+        brand_subtitle.setStyleSheet(
+            "color: #94A3B8; font-size: 9px; letter-spacing: 1px;"
+        )
+
+        sidebar_layout.addWidget(brand)
+        sidebar_layout.addWidget(brand_subtitle)
+        sidebar_layout.addSpacing(30)
+
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Dashboard", 0, True
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Data Manager", 1
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Data Cleaning", 2
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Data Analysis", 3
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Reports", 4
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "AI Assistant", 5
+        ))
+        sidebar_layout.addWidget(self.create_nav_button(
+            "Settings", 6
+        ))
+
+        sidebar_layout.addStretch()
+
+        version = QLabel("Version 0.1.0 | Prototype")
+        version.setStyleSheet("color: #94A3B8; font-size: 10px;")
+        sidebar_layout.addWidget(version)
+
+        # Main content area
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(25, 20, 25, 15)
+        content_layout.setSpacing(18)
+
+        # Top bar
+        topbar = QHBoxLayout()
+
+        self.breadcrumb = QLabel("Dashboard")
+        self.breadcrumb.setStyleSheet(
+            "font-size: 14px; font-weight: bold; color: #64748B;"
+        )
+
+        topbar.addWidget(self.breadcrumb)
+        topbar.addStretch()
+
+        upload_top = QPushButton("+ Upload Dataset")
+        upload_top.setObjectName("PrimaryButton")
+        upload_top.clicked.connect(self.upload_dataset)
+
+        topbar.addWidget(upload_top)
+        content_layout.addLayout(topbar)
+
+        # Pages
+        self.pages = QStackedWidget()
+
+        self.pages.addWidget(self.create_dashboard_page())
+        self.pages.addWidget(self.create_data_page())
+        self.pages.addWidget(self.create_cleaning_page())
+        self.pages.addWidget(self.create_analysis_page())
+        self.pages.addWidget(self.create_reports_page())
+        self.pages.addWidget(self.create_assistant_page())
+        self.pages.addWidget(self.create_settings_page())
+
+        content_layout.addWidget(self.pages)
+
+        main_layout.addWidget(self.sidebar)
+        main_layout.addWidget(content)
+
+        self.statusBar().showMessage(
+            "Welcome to DataGenius AI"
+        )
+
+    # --------------------------------------------------
+    # SIDEBAR NAVIGATION
+    # --------------------------------------------------
+
+    def create_nav_button(self, name, page_number, checked=False):
+
+        button = QPushButton(name)
+        button.setObjectName("NavButton")
+        button.setCheckable(True)
+        button.setChecked(checked)
+
+        button.clicked.connect(
+            lambda checked=False, p=page_number, b=button:
+            self.navigate(p, b)
+        )
+
+        if not hasattr(self, "nav_buttons"):
+            self.nav_buttons = []
+
+        self.nav_buttons.append(button)
+
+        return button
+
+    def navigate(self, page_number, selected_button):
+
+        self.pages.setCurrentIndex(page_number)
+
+        for button in self.nav_buttons:
+            button.setChecked(button is selected_button)
+
+        self.breadcrumb.setText(selected_button.text())
+        self.statusBar().showMessage(
+            selected_button.text() + " section"
+        )
+
+    # --------------------------------------------------
+    # REUSABLE UI COMPONENTS
+    # --------------------------------------------------
+
+    def create_page_heading(self, title, subtitle):
+
+        layout = QVBoxLayout()
+
+        heading = QLabel(title)
+        heading.setObjectName("PageTitle")
+
+        description = QLabel(subtitle)
+        description.setObjectName("Subtitle")
+        description.setWordWrap(True)
+
+        layout.addWidget(heading)
+        layout.addWidget(description)
+
+        return layout
+
+    def create_card(self, title, value, description):
+
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setMinimumHeight(125)
+
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(18, 15, 18, 15)
+
+        title_label = QLabel(title)
+        title_label.setStyleSheet("color: #64748B;")
+
+        value_label = QLabel(value)
+        value_label.setStyleSheet(
+            "font-size: 27px; font-weight: bold; color: #1E40AF;"
+        )
+
+        description_label = QLabel(description)
+        description_label.setStyleSheet(
+            "font-size: 11px; color: #94A3B8;"
+        )
+
+        layout.addWidget(title_label)
+        layout.addWidget(value_label)
+        layout.addWidget(description_label)
+        layout.addStretch()
+
+        return card, value_label
+
+    # --------------------------------------------------
+    # DASHBOARD PAGE
+    # --------------------------------------------------
+
+    def create_dashboard_page(self):
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(26, 22, 26, 28)
+        layout.setSpacing(18)
+
+        # Dashboard title and context
+        title_row = QHBoxLayout()
+        title_block = QVBoxLayout()
+        title = QLabel("Business Intelligence")
+        title.setStyleSheet("font-size: 25px; font-weight: 750; color: #0F172A;")
+        subtitle = QLabel(
+            "Monitor commercial performance, compare segments and explore sales trends."
+        )
+        subtitle.setStyleSheet("font-size: 12px; color: #64748B;")
+        title_block.addWidget(title)
+        title_block.addWidget(subtitle)
+        title_row.addLayout(title_block, 1)
+
+        self.dashboard_dataset_label = QLabel("NO DATASET")
+        self.dashboard_dataset_label.setStyleSheet(
+            "background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; "
+            "border-radius: 6px; padding: 7px 10px; font-size: 10px; font-weight: 700;"
+        )
+        title_row.addWidget(self.dashboard_dataset_label, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(title_row)
+
+        # Filters in a two-row grid to avoid cramped controls.
+        filter_card = QFrame()
+        filter_card.setObjectName("Card")
+        filter_layout = QVBoxLayout(filter_card)
+        filter_layout.setContentsMargins(18, 15, 18, 15)
+        filter_layout.setSpacing(12)
+
+        filter_heading = QHBoxLayout()
+        filter_title = QLabel("Dashboard filters")
+        filter_title.setObjectName("SectionTitle")
+        filter_hint = QLabel("Selections update all metrics and charts")
+        filter_hint.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        filter_heading.addWidget(filter_title)
+        filter_heading.addStretch()
+        filter_heading.addWidget(filter_hint)
+        filter_layout.addLayout(filter_heading)
+
+        filters_grid = QGridLayout()
+        filters_grid.setHorizontalSpacing(14)
+        filters_grid.setVerticalSpacing(8)
+
+        self.region_filter = QComboBox()
+        self.product_filter = QComboBox()
+        self.category_filter = QComboBox()
+        for combo in (self.region_filter, self.product_filter, self.category_filter):
+            combo.addItem("All")
+            combo.currentTextChanged.connect(self.refresh_bi_dashboard)
+            combo.setMinimumWidth(130)
+
+        for col, (label_text, combo) in enumerate((
+            ("Region", self.region_filter),
+            ("Product", self.product_filter),
+            ("Category", self.category_filter),
+        )):
+            label = QLabel(label_text)
+            label.setStyleSheet("color: #475569; font-size: 11px; font-weight: 650;")
+            filters_grid.addWidget(label, 0, col)
+            filters_grid.addWidget(combo, 1, col)
+
+        self.start_date_filter = QDateEdit()
+        self.start_date_filter.setCalendarPopup(True)
+        self.start_date_filter.setDisplayFormat("dd MMM yyyy")
+        self.start_date_filter.setDate(QDate.currentDate())
+        self.start_date_filter.setMinimumWidth(130)
+        self.start_date_filter.dateChanged.connect(self.handle_date_filter_changed)
+
+        self.end_date_filter = QDateEdit()
+        self.end_date_filter.setCalendarPopup(True)
+        self.end_date_filter.setDisplayFormat("dd MMM yyyy")
+        self.end_date_filter.setDate(QDate.currentDate())
+        self.end_date_filter.setMinimumWidth(130)
+        self.end_date_filter.dateChanged.connect(self.handle_date_filter_changed)
+
+        for col, (label_text, widget) in enumerate((
+            ("From date", self.start_date_filter),
+            ("To date", self.end_date_filter),
+        ), start=3):
+            label = QLabel(label_text)
+            label.setStyleSheet("color: #475569; font-size: 11px; font-weight: 650;")
+            filters_grid.addWidget(label, 0, col)
+            filters_grid.addWidget(widget, 1, col)
+
+        reset_button = QPushButton("Reset filters")
+        reset_button.setToolTip("Restore all filters to the full dataset.")
+        reset_button.clicked.connect(self.reset_dashboard_filters)
+        filters_grid.addWidget(QLabel(" "), 0, 5)
+        filters_grid.addWidget(reset_button, 1, 5)
+        filter_layout.addLayout(filters_grid)
+        layout.addWidget(filter_card)
+
+        # KPI section
+        kpi_heading = QHBoxLayout()
+        kpi_title = QLabel("Performance snapshot")
+        kpi_title.setObjectName("SectionTitle")
+        kpi_note = QLabel("Based on current filter selection")
+        kpi_note.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        kpi_heading.addWidget(kpi_title)
+        kpi_heading.addStretch()
+        kpi_heading.addWidget(kpi_note)
+        layout.addLayout(kpi_heading)
+
+        cards_grid = QGridLayout()
+        cards_grid.setHorizontalSpacing(12)
+        cards_grid.setVerticalSpacing(12)
+        card1, self.rows_value = self.create_card("TOTAL REVENUE", "—", "Sales generated")
+        card2, self.columns_value = self.create_card("TOTAL PROFIT", "—", "Net profit")
+        card3, self.missing_value = self.create_card("TOTAL ORDERS", "—", "Unique order IDs")
+        card4, self.duplicates_value = self.create_card("AVG ORDER VALUE", "—", "Revenue per order")
+        card5, self.margin_value = self.create_card("PROFIT MARGIN", "—", "Profit / revenue")
+        for col, card in enumerate((card1, card2, card3)):
+            cards_grid.addWidget(card, 0, col)
+        cards_grid.addWidget(card4, 1, 0)
+        cards_grid.addWidget(card5, 1, 1)
+        cards_grid.setColumnStretch(0, 1)
+        cards_grid.setColumnStretch(1, 1)
+        cards_grid.setColumnStretch(2, 1)
+        layout.addLayout(cards_grid)
+
+        # Chart section
+        charts_heading = QHBoxLayout()
+        charts_title = QLabel("Sales performance")
+        charts_title.setObjectName("SectionTitle")
+        charts_heading.addWidget(charts_title)
+        charts_heading.addStretch()
+        layout.addLayout(charts_heading)
+
+        charts_row = QHBoxLayout()
+        charts_row.setSpacing(14)
+        self.bi_figure_sales = Figure(figsize=(6, 3.2), dpi=100, tight_layout=True)
+        self.bi_canvas_sales = FigureCanvas(self.bi_figure_sales)
+        self.bi_canvas_sales.setMinimumHeight(310)
+        self.bi_canvas_sales.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self.bi_figure_region = Figure(figsize=(6, 3.2), dpi=100, tight_layout=True)
+        self.bi_canvas_region = FigureCanvas(self.bi_figure_region)
+        self.bi_canvas_region.setMinimumHeight(310)
+        self.bi_canvas_region.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        sales_card = QFrame()
+        sales_card.setObjectName("Card")
+        sales_layout = QVBoxLayout(sales_card)
+        sales_layout.setContentsMargins(17, 15, 17, 16)
+        sales_layout.setSpacing(10)
+        sales_header = QHBoxLayout()
+        sales_title = QLabel("Monthly sales trend")
+        sales_title.setObjectName("SectionTitle")
+        self.sales_chart_type = QComboBox()
+        self.sales_chart_type.addItems(["Line", "Bar", "Area"])
+        self.sales_chart_type.setToolTip("Select the monthly trend chart type.")
+        self.sales_chart_type.currentTextChanged.connect(self.refresh_bi_dashboard)
+        self.sales_chart_type.setMaximumWidth(115)
+        sales_header.addWidget(sales_title)
+        sales_header.addStretch()
+        sales_header.addWidget(QLabel("View"))
+        sales_header.addWidget(self.sales_chart_type)
+        sales_layout.addLayout(sales_header)
+        sales_layout.addWidget(self.bi_canvas_sales, 1)
+
+        region_card = QFrame()
+        region_card.setObjectName("Card")
+        region_layout = QVBoxLayout(region_card)
+        region_layout.setContentsMargins(17, 15, 17, 16)
+        region_layout.setSpacing(10)
+        region_header = QHBoxLayout()
+        region_title = QLabel("Revenue by region")
+        region_title.setObjectName("SectionTitle")
+        self.region_chart_type = QComboBox()
+        self.region_chart_type.addItems(["Bar", "Column", "Donut"])
+        self.region_chart_type.setToolTip("Select the regional comparison chart type.")
+        self.region_chart_type.setMaximumWidth(115)
+        self.region_chart_type.currentTextChanged.connect(self.refresh_bi_dashboard)
+        region_header.addWidget(region_title)
+        region_header.addStretch()
+        region_header.addWidget(QLabel("View"))
+        region_header.addWidget(self.region_chart_type)
+        region_layout.addLayout(region_header)
+        region_layout.addWidget(self.bi_canvas_region, 1)
+
+        charts_row.addWidget(sales_card, 1)
+        charts_row.addWidget(region_card, 1)
+        layout.addLayout(charts_row)
+
+        self.bi_status = QLabel("Upload a sales dataset to populate the dashboard.")
+        self.bi_status.setStyleSheet(
+            "color: #64748B; background: #F8FAFC; border: 1px solid #E2E8F0; "
+            "border-radius: 7px; padding: 10px 12px;"
+        )
+        layout.addWidget(self.bi_status)
+        layout.addStretch()
+
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        return page
+
+    # --------------------------------------------------
+    # DATA MANAGER PAGE
+    # --------------------------------------------------
+
+    def create_data_page(self):
+
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(26, 22, 26, 26)
+        layout.setSpacing(17)
+
+        layout.addLayout(self.create_page_heading(
+            "Data Manager",
+            "Import, inspect, search and preview your business data in one workspace."
+        ))
+
+        # Dataset status and primary actions
+        status_card = QFrame()
+        status_card.setObjectName("Card")
+        status_layout = QHBoxLayout(status_card)
+        status_layout.setContentsMargins(18, 15, 18, 15)
+        status_layout.setSpacing(14)
+
+        status_text = QVBoxLayout()
+        status_title = QLabel("Active dataset")
+        status_title.setObjectName("SectionTitle")
+        self.data_info = QLabel("No dataset loaded. Upload a CSV or Excel file to get started.")
+        self.data_info.setWordWrap(True)
+        self.data_info.setStyleSheet("color: #64748B;")
+        status_text.addWidget(status_title)
+        status_text.addWidget(self.data_info)
+        status_layout.addLayout(status_text, 1)
+
+        self.data_upload_button = QPushButton("Upload dataset")
+        self.data_upload_button.setObjectName("PrimaryButton")
+        self.data_upload_button.clicked.connect(self.upload_dataset)
+        status_layout.addWidget(self.data_upload_button)
+
+        self.data_refresh_button = QPushButton("Refresh preview")
+        self.data_refresh_button.clicked.connect(self.show_data)
+        status_layout.addWidget(self.data_refresh_button)
+        layout.addWidget(status_card)
+
+        # Dataset overview metrics
+        metrics = QGridLayout()
+        metrics.setHorizontalSpacing(12)
+        metrics.setVerticalSpacing(12)
+        self.data_metric_rows = self._create_data_metric("Rows", "—")
+        self.data_metric_columns = self._create_data_metric("Columns", "—")
+        self.data_metric_missing = self._create_data_metric("Missing cells", "—")
+        self.data_metric_duplicates = self._create_data_metric("Duplicate rows", "—")
+        for index, widget in enumerate([
+            self.data_metric_rows, self.data_metric_columns,
+            self.data_metric_missing, self.data_metric_duplicates
+        ]):
+            metrics.addWidget(widget, 0, index)
+        layout.addLayout(metrics)
+
+        # Preview controls
+        preview_card = QFrame()
+        preview_card.setObjectName("Card")
+        preview_layout = QVBoxLayout(preview_card)
+        preview_layout.setContentsMargins(18, 16, 18, 16)
+        preview_layout.setSpacing(12)
+
+        preview_header = QHBoxLayout()
+        preview_title = QLabel("Dataset preview")
+        preview_title.setObjectName("SectionTitle")
+        preview_header.addWidget(preview_title)
+        preview_header.addStretch()
+        preview_header.addWidget(QLabel("Rows to show"))
+        self.preview_rows = QComboBox()
+        self.preview_rows.addItems(["100", "250", "500", "1000", "All"])
+        self.preview_rows.setCurrentText("500")
+        self.preview_rows.setMaximumWidth(100)
+        self.preview_rows.currentTextChanged.connect(self.refresh_data_preview)
+        preview_header.addWidget(self.preview_rows)
+        preview_layout.addLayout(preview_header)
+
+        search_row = QHBoxLayout()
+        self.data_search = QLineEdit()
+        self.data_search.setPlaceholderText("Search across all columns...")
+        self.data_search.setClearButtonEnabled(True)
+        self.data_search.textChanged.connect(self.refresh_data_preview)
+        search_row.addWidget(self.data_search, 1)
+
+        self.data_search_count = QLabel("No data loaded")
+        self.data_search_count.setStyleSheet("color: #64748B;")
+        search_row.addWidget(self.data_search_count)
+        preview_layout.addLayout(search_row)
+
+        self.table = QTableWidget()
+        self.table.setAlternatingRowColors(True)
+        self.table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        self.table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.table.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection
+        )
+        self.table.setSortingEnabled(True)
+        self.table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(330)
+        preview_layout.addWidget(self.table)
+
+        preview_note = QLabel(
+            "Preview only: searching and changing the row limit do not modify your dataset. "
+            "All loaded rows remain available to analysis, cleaning and export."
+        )
+        preview_note.setWordWrap(True)
+        preview_note.setStyleSheet("color: #64748B; font-size: 11px;")
+        preview_layout.addWidget(preview_note)
+        layout.addWidget(preview_card)
+
+        # Column inventory
+        inventory_card = QFrame()
+        inventory_card.setObjectName("Card")
+        inventory_layout = QVBoxLayout(inventory_card)
+        inventory_layout.setContentsMargins(18, 15, 18, 15)
+        inventory_layout.setSpacing(8)
+        inventory_title = QLabel("Column inventory")
+        inventory_title.setObjectName("SectionTitle")
+        self.data_columns_summary = QLabel(
+            "Upload a dataset to see its columns and detected data types."
+        )
+        self.data_columns_summary.setWordWrap(True)
+        self.data_columns_summary.setStyleSheet(
+            "color: #475569; background: #F8FAFC; border: 1px solid #E2E8F0; "
+            "border-radius: 7px; padding: 12px;"
+        )
+        inventory_layout.addWidget(inventory_title)
+        inventory_layout.addWidget(self.data_columns_summary)
+        layout.addWidget(inventory_card)
+
+        layout.addStretch()
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        return page
+
+    def _create_data_metric(self, title, value):
+        card = QFrame()
+        card.setObjectName("Card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(14, 12, 14, 12)
+        card_layout.setSpacing(5)
+        value_label = QLabel(value)
+        value_label.setStyleSheet(
+            "font-size: 22px; font-weight: 700; color: #1D4ED8;"
+        )
+        title_label = QLabel(title)
+        title_label.setStyleSheet("font-size: 11px; color: #64748B;")
+        card_layout.addWidget(value_label)
+        card_layout.addWidget(title_label)
+        card.value_label = value_label
+        return card
+
+    # --------------------------------------------------
+    # DATA CLEANING PAGE
+    # --------------------------------------------------
+
+    def create_cleaning_page(self):
+        # Scrollable canvas prevents controls from being squeezed on smaller displays.
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(26, 22, 26, 26)
+        layout.setSpacing(18)
+
+        layout.addLayout(self.create_page_heading(
+            "Data Quality & Cleaning",
+            "Inspect data quality, apply controlled transformations, and review every change."
+        ))
+
+        # Compact status banner
+        banner = QFrame()
+        banner.setObjectName("Card")
+        banner_layout = QHBoxLayout(banner)
+        banner_layout.setContentsMargins(18, 13, 18, 13)
+        banner_text = QVBoxLayout()
+        banner_title = QLabel("Working dataset")
+        banner_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #1E293B;")
+        banner_note = QLabel(
+            "Changes apply to the in-memory working copy. Your original source file is not overwritten."
+        )
+        banner_note.setWordWrap(True)
+        banner_note.setStyleSheet("color: #64748B;")
+        banner_text.addWidget(banner_title)
+        banner_text.addWidget(banner_note)
+        banner_layout.addLayout(banner_text, 1)
+        refresh_button = QPushButton("Refresh profile")
+        refresh_button.clicked.connect(self.refresh_quality_profile)
+        banner_layout.addWidget(refresh_button)
+        layout.addWidget(banner)
+
+        # Quality profile panel
+        quality = QFrame()
+        quality.setObjectName("Card")
+        quality_layout = QVBoxLayout(quality)
+        quality_layout.setContentsMargins(18, 16, 18, 16)
+        quality_layout.setSpacing(8)
+        quality_heading = QHBoxLayout()
+        quality_title = QLabel("Dataset quality overview")
+        quality_title.setObjectName("SectionTitle")
+        quality_heading.addWidget(quality_title)
+        quality_heading.addStretch()
+        quality_tag = QLabel("LIVE PROFILE")
+        quality_tag.setStyleSheet(
+            "color: #1D4ED8; background: #EFF6FF; padding: 4px 8px; "
+            "border-radius: 5px; font-size: 10px; font-weight: 700;"
+        )
+        quality_heading.addWidget(quality_tag)
+        self.quality_summary = QLabel("Upload a dataset to generate a quality profile.")
+        self.quality_summary.setWordWrap(True)
+        self.quality_summary.setStyleSheet(
+            "color: #475569; background: #F8FAFC; border: 1px solid #E2E8F0; "
+            "border-radius: 7px; padding: 13px; line-height: 1.4;"
+        )
+        quality_layout.addLayout(quality_heading)
+        quality_layout.addWidget(self.quality_summary)
+        layout.addWidget(quality)
+
+        # Tool cards: two-column layout keeps related actions grouped.
+        tools_grid = QGridLayout()
+        tools_grid.setHorizontalSpacing(16)
+        tools_grid.setVerticalSpacing(16)
+
+        missing_card = QFrame()
+        missing_card.setObjectName("Card")
+        missing_layout = QVBoxLayout(missing_card)
+        missing_layout.setContentsMargins(18, 17, 18, 18)
+        missing_layout.setSpacing(10)
+        missing_title = QLabel("01  Missing values")
+        missing_title.setObjectName("SectionTitle")
+        missing_desc = QLabel(
+            "Choose how blank cells should be handled. Median is used for numeric "
+            "columns and mode for text columns."
+        )
+        missing_desc.setWordWrap(True)
+        missing_desc.setStyleSheet("color: #64748B;")
+        self.missing_strategy = QComboBox()
+        self.missing_strategy.addItems([
+            "Drop rows containing missing values",
+            "Fill numeric with median; text with mode",
+            "Fill all missing values with a constant"
+        ])
+        self.missing_constant = QComboBox()
+        self.missing_constant.addItems(["Not available", "0", "Unknown"])
+        self.missing_constant.setToolTip("Used only when constant filling is selected.")
+        apply_missing = QPushButton("Apply treatment")
+        apply_missing.setObjectName("PrimaryButton")
+        apply_missing.clicked.connect(self.apply_missing_value_strategy)
+        missing_layout.addWidget(missing_title)
+        missing_layout.addWidget(missing_desc)
+        missing_layout.addWidget(self.missing_strategy)
+        missing_layout.addWidget(self.missing_constant)
+        missing_layout.addWidget(apply_missing)
+        missing_layout.addStretch()
+
+        standard_card = QFrame()
+        standard_card.setObjectName("Card")
+        standard_layout = QVBoxLayout(standard_card)
+        standard_layout.setContentsMargins(18, 17, 18, 18)
+        standard_layout.setSpacing(10)
+        standard_title = QLabel("02  Standardization")
+        standard_title.setObjectName("SectionTitle")
+        standard_desc = QLabel(
+            "Normalize text formatting and column labels to make datasets more consistent."
+        )
+        standard_desc.setWordWrap(True)
+        standard_desc.setStyleSheet("color: #64748B;")
+        trim_button = QPushButton("Trim text whitespace")
+        trim_button.clicked.connect(self.trim_whitespace)
+        names_button = QPushButton("Standardize column names")
+        names_button.clicked.connect(self.standardize_column_names)
+        standard_layout.addWidget(standard_title)
+        standard_layout.addWidget(standard_desc)
+        standard_layout.addWidget(trim_button)
+        standard_layout.addWidget(names_button)
+        standard_layout.addStretch()
+
+        outlier_card = QFrame()
+        outlier_card.setObjectName("Card")
+        outlier_layout = QVBoxLayout(outlier_card)
+        outlier_layout.setContentsMargins(18, 17, 18, 18)
+        outlier_layout.setSpacing(10)
+        outlier_title = QLabel("03  Outlier assessment")
+        outlier_title.setObjectName("SectionTitle")
+        outlier_desc = QLabel(
+            "Use the IQR rule to flag unusual numeric values. Review the result "
+            "before deciding whether records should be removed."
+        )
+        outlier_desc.setWordWrap(True)
+        outlier_desc.setStyleSheet("color: #64748B;")
+        self.outlier_column = QComboBox()
+        self.outlier_column.setMinimumWidth(180)
+        detect_button = QPushButton("Preview outliers")
+        detect_button.clicked.connect(self.review_outliers)
+        remove_outlier_button = QPushButton("Remove flagged rows")
+        remove_outlier_button.setObjectName("DangerButton")
+        remove_outlier_button.clicked.connect(self.remove_outliers)
+        outlier_layout.addWidget(outlier_title)
+        outlier_layout.addWidget(outlier_desc)
+        outlier_layout.addWidget(QLabel("Numeric column"))
+        outlier_layout.addWidget(self.outlier_column)
+        outlier_layout.addWidget(detect_button)
+        outlier_layout.addWidget(remove_outlier_button)
+
+        duplicate_card = QFrame()
+        duplicate_card.setObjectName("Card")
+        duplicate_layout = QVBoxLayout(duplicate_card)
+        duplicate_layout.setContentsMargins(18, 17, 18, 18)
+        duplicate_layout.setSpacing(10)
+        duplicate_title = QLabel("04  Duplicate records")
+        duplicate_title.setObjectName("SectionTitle")
+        duplicate_desc = QLabel(
+            "Identify and remove exact duplicate rows from the working dataset."
+        )
+        duplicate_desc.setWordWrap(True)
+        duplicate_desc.setStyleSheet("color: #64748B;")
+        duplicate_button = QPushButton("Remove exact duplicates")
+        duplicate_button.setObjectName("DangerButton")
+        duplicate_button.clicked.connect(self.remove_duplicates)
+        duplicate_layout.addWidget(duplicate_title)
+        duplicate_layout.addWidget(duplicate_desc)
+        duplicate_layout.addStretch()
+        duplicate_layout.addWidget(duplicate_button)
+
+        tools_grid.addWidget(missing_card, 0, 0)
+        tools_grid.addWidget(standard_card, 0, 1)
+        tools_grid.addWidget(outlier_card, 1, 0)
+        tools_grid.addWidget(duplicate_card, 1, 1)
+        layout.addLayout(tools_grid)
+
+        # Clear action footer
+        footer = QFrame()
+        footer.setObjectName("Card")
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(16, 12, 16, 12)
+        self.cleaning_result = QLabel("No cleaning actions performed yet.")
+        self.cleaning_result.setWordWrap(True)
+        self.cleaning_result.setStyleSheet("color: #475569;")
+        undo_button = QPushButton("Undo last change")
+        undo_button.clicked.connect(self.undo_cleaning)
+        export_button = QPushButton("Export cleaned dataset")
+        export_button.setObjectName("PrimaryButton")
+        export_button.clicked.connect(self.export_data)
+        footer_layout.addWidget(self.cleaning_result, 1)
+        footer_layout.addWidget(undo_button)
+        footer_layout.addWidget(export_button)
+        layout.addWidget(footer)
+
+        layout.addStretch()
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        return page
+
+    # --------------------------------------------------
+    # DATA ANALYSIS PAGE
+    # --------------------------------------------------
+
+    def create_analysis_page(self):
+
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(26, 22, 26, 26)
+        layout.setSpacing(16)
+
+        layout.addLayout(self.create_page_heading(
+            "Advanced Data Analysis",
+            "Explore distributions, relationships, category comparisons and statistical summaries."
+        ))
+
+        action_row = QHBoxLayout()
+        run_profile = QPushButton("Run Dataset Profile")
+        run_profile.setObjectName("PrimaryButton")
+        run_profile.clicked.connect(self.analyze_data)
+        action_row.addWidget(run_profile)
+        action_row.addStretch()
+        layout.addLayout(action_row)
+
+        controls = QFrame()
+        controls.setObjectName("Card")
+        controls_layout = QVBoxLayout(controls)
+        controls_layout.setContentsMargins(18, 16, 18, 16)
+        controls_layout.setSpacing(10)
+        controls_title = QLabel("Analysis controls")
+        controls_title.setObjectName("SectionTitle")
+        controls_layout.addWidget(controls_title)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(9)
+        grid.addWidget(QLabel("Analysis type"), 0, 0)
+        self.analysis_chart_type = QComboBox()
+        self.analysis_chart_type.addItems([
+            "Distribution (Histogram)", "Box Plot", "Scatter Plot",
+            "Category Comparison", "Correlation Matrix"
+        ])
+        grid.addWidget(self.analysis_chart_type, 0, 1)
+        grid.addWidget(QLabel("Value / Y column"), 0, 2)
+        self.analysis_y_column = QComboBox()
+        grid.addWidget(self.analysis_y_column, 0, 3)
+        grid.addWidget(QLabel("X column"), 1, 0)
+        self.analysis_x_column = QComboBox()
+        grid.addWidget(self.analysis_x_column, 1, 1)
+        grid.addWidget(QLabel("Category column"), 1, 2)
+        self.analysis_category_column = QComboBox()
+        grid.addWidget(self.analysis_category_column, 1, 3)
+        controls_layout.addLayout(grid)
+
+        button_row = QHBoxLayout()
+        self.analysis_chart_button = QPushButton("Update visualization")
+        self.analysis_chart_button.setObjectName("PrimaryButton")
+        self.analysis_chart_button.clicked.connect(self.refresh_advanced_analysis_chart)
+        button_row.addWidget(self.analysis_chart_button)
+        button_row.addStretch()
+        controls_layout.addLayout(button_row)
+        layout.addWidget(controls)
+
+        chart_card = QFrame()
+        chart_card.setObjectName("Card")
+        chart_layout = QVBoxLayout(chart_card)
+        chart_layout.setContentsMargins(17, 15, 17, 16)
+        chart_layout.setSpacing(8)
+        chart_title = QLabel("Interactive visualization")
+        chart_title.setObjectName("SectionTitle")
+        chart_layout.addWidget(chart_title)
+        self.analysis_chart_note = QLabel(
+            "Upload a dataset, select an analysis type and choose Update visualization."
+        )
+        self.analysis_chart_note.setWordWrap(True)
+        self.analysis_chart_note.setStyleSheet("color: #64748B;")
+        chart_layout.addWidget(self.analysis_chart_note)
+        self.chart_figure = Figure(figsize=(8, 4), dpi=100, tight_layout=True)
+        self.chart_canvas = FigureCanvas(self.chart_figure)
+        self.chart_canvas.setMinimumHeight(350)
+        chart_layout.addWidget(self.chart_canvas)
+        layout.addWidget(chart_card)
+
+        report_card = QFrame()
+        report_card.setObjectName("Card")
+        report_layout = QVBoxLayout(report_card)
+        report_layout.setContentsMargins(17, 15, 17, 15)
+        report_title = QLabel("Statistical profile and business observations")
+        report_title.setObjectName("SectionTitle")
+        report_layout.addWidget(report_title)
+        self.analysis_output = QTextEdit()
+        self.analysis_output.setReadOnly(True)
+        self.analysis_output.setMinimumHeight(260)
+        self.analysis_output.setPlaceholderText(
+            "Run Dataset Profile to calculate statistics and data-quality observations."
+        )
+        report_layout.addWidget(self.analysis_output)
+        layout.addWidget(report_card)
+
+        self.analysis_chart_type.currentTextChanged.connect(self._update_analysis_control_state)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        return page
+
+    def _update_analysis_control_state(self, *args):
+        if not hasattr(self, "analysis_chart_type"):
+            return
+        chart_type = self.analysis_chart_type.currentText()
+        self.analysis_x_column.setEnabled(chart_type == "Scatter Plot")
+        self.analysis_category_column.setEnabled(chart_type == "Category Comparison")
+        self.analysis_y_column.setEnabled(chart_type != "Correlation Matrix")
+        if chart_type == "Correlation Matrix":
+            note = "Pearson correlation ranges from -1 to +1 and describes linear association, not causation."
+        elif chart_type == "Scatter Plot":
+            note = "Each point represents one record. Correlation does not establish cause and effect."
+        elif chart_type == "Category Comparison":
+            note = "Compare the average of a numeric measure across category groups."
+        elif chart_type == "Box Plot":
+            note = "The box shows the middle half of values; whisker points may be unusual, not necessarily errors."
+        else:
+            note = "A histogram groups numeric values into bins to show their distribution."
+        self.analysis_chart_note.setText(note)
+
+    def refresh_advanced_analysis_options(self):
+        if self.df is None or not hasattr(self, "analysis_y_column"):
+            return
+        numeric = [str(c) for c in self.df.select_dtypes(include="number").columns]
+        categorical = [str(c) for c in self.df.select_dtypes(
+            include=["object", "string", "category", "bool"]
+        ).columns]
+        for combo, options in (
+            (self.analysis_y_column, numeric),
+            (self.analysis_x_column, numeric),
+            (self.analysis_category_column, categorical),
+        ):
+            current = combo.currentText()
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(options)
+            if current in options:
+                combo.setCurrentText(current)
+            combo.blockSignals(False)
+        if len(numeric) > 1 and self.analysis_x_column.currentText() == self.analysis_y_column.currentText():
+            self.analysis_x_column.setCurrentIndex(1)
+        self._update_analysis_control_state()
+
+    def refresh_advanced_analysis_chart(self):
+        if self.df is None:
+            QMessageBox.warning(self, "No Dataset", "Please upload a dataset first.")
+            return
+        chart_type = self.analysis_chart_type.currentText()
+        numeric = self.df.select_dtypes(include="number").columns.tolist()
+        self.chart_figure.clear()
+        ax = self.chart_figure.add_subplot(111)
+        ax.set_facecolor("#FFFFFF")
+        self.chart_figure.patch.set_facecolor("#FFFFFF")
+        try:
+            if chart_type == "Correlation Matrix":
+                if len(numeric) < 2:
+                    raise ValueError("At least two numeric columns are required.")
+                corr = self.df[numeric].corr(numeric_only=True)
+                image = ax.imshow(corr.values, vmin=-1, vmax=1, cmap="coolwarm", aspect="auto")
+                ax.set_xticks(range(len(corr.columns)))
+                ax.set_yticks(range(len(corr.index)))
+                ax.set_xticklabels([str(c) for c in corr.columns], rotation=35, ha="right", fontsize=8)
+                ax.set_yticklabels([str(c) for c in corr.index], fontsize=8)
+                for row in range(len(corr.index)):
+                    for col in range(len(corr.columns)):
+                        value = corr.iloc[row, col]
+                        if pd.notna(value):
+                            ax.text(col, row, f"{value:.2f}", ha="center", va="center", fontsize=7)
+                self.chart_figure.colorbar(image, ax=ax, fraction=0.046, pad=0.04, label="Pearson correlation")
+                ax.set_title("Correlation matrix")
+            elif chart_type == "Scatter Plot":
+                x_col, y_col = self.analysis_x_column.currentText(), self.analysis_y_column.currentText()
+                if not x_col or not y_col or x_col == y_col:
+                    raise ValueError("Choose two different numeric columns.")
+                plot_data = self.df[[x_col, y_col]].apply(pd.to_numeric, errors="coerce").dropna()
+                if plot_data.empty:
+                    raise ValueError("No complete numeric pairs are available.")
+                ax.scatter(plot_data[x_col], plot_data[y_col], alpha=0.55, s=18)
+                ax.set_xlabel(x_col); ax.set_ylabel(y_col)
+                ax.set_title(f"{y_col} vs {x_col}")
+                if len(plot_data) > 1 and plot_data[x_col].nunique() > 1 and plot_data[y_col].nunique() > 1:
+                    corr_value = plot_data[x_col].corr(plot_data[y_col])
+                    ax.text(0.02, 0.98, f"Pearson r = {corr_value:.3f}", transform=ax.transAxes, va="top")
+                self.analysis_chart_note.setText(f"Showing {len(plot_data):,} complete records. Association does not prove causation.")
+            elif chart_type == "Category Comparison":
+                value_col = self.analysis_y_column.currentText()
+                category_col = self.analysis_category_column.currentText()
+                if not value_col or not category_col:
+                    raise ValueError("Choose a numeric measure and a category column.")
+                data = self.df[[category_col, value_col]].copy()
+                data[value_col] = pd.to_numeric(data[value_col], errors="coerce")
+                grouped = data.dropna().groupby(category_col, observed=False)[value_col].mean().sort_values(ascending=False).head(15)
+                if grouped.empty:
+                    raise ValueError("No valid values are available for this comparison.")
+                grouped.plot(kind="bar", ax=ax, width=0.68)
+                ax.set_title(f"Average {value_col} by {category_col}")
+                ax.set_xlabel(category_col); ax.set_ylabel(f"Average {value_col}")
+                ax.tick_params(axis="x", rotation=30)
+            elif chart_type == "Box Plot":
+                value_col = self.analysis_y_column.currentText()
+                if not value_col:
+                    raise ValueError("Choose a numeric column.")
+                values = pd.to_numeric(self.df[value_col], errors="coerce").dropna()
+                if values.empty:
+                    raise ValueError("This column has no valid numeric values.")
+                ax.boxplot(values, vert=True)
+                ax.set_xticks([1]); ax.set_xticklabels([value_col])
+                ax.set_ylabel(value_col); ax.set_title(f"Distribution and potential outliers: {value_col}")
+            else:
+                value_col = self.analysis_y_column.currentText()
+                if not value_col:
+                    raise ValueError("Choose a numeric column.")
+                values = pd.to_numeric(self.df[value_col], errors="coerce").dropna()
+                if values.empty:
+                    raise ValueError("This column has no valid numeric values.")
+                bins = min(40, max(5, int(len(values) ** 0.5)))
+                ax.hist(values, bins=bins, edgecolor="white")
+                ax.set_xlabel(value_col); ax.set_ylabel("Number of records")
+                ax.set_title(f"Distribution of {value_col}")
+                self.analysis_chart_note.setText(f"Histogram based on {len(values):,} valid values across {bins} bins.")
+            ax.grid(axis="y", alpha=0.18, linestyle="--")
+            if chart_type != "Correlation Matrix":
+                ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
+            self.chart_figure.tight_layout()
+            self.chart_canvas.draw_idle()
+            self.statusBar().showMessage(f"{chart_type} updated.")
+        except Exception as error:
+            self.chart_figure.clear()
+            error_ax = self.chart_figure.add_subplot(111)
+            error_ax.text(0.5, 0.5, str(error), ha="center", va="center", wrap=True)
+            error_ax.set_axis_off()
+            self.chart_canvas.draw_idle()
+            self.analysis_chart_note.setText("The selected visualization could not be generated. Check the column selections.")
+
+    def build_statistical_profile(self):
+        if self.df is None:
+            return "No dataset is loaded."
+        numeric = self.df.select_dtypes(include="number")
+        lines = ["STATISTICAL PROFILE", "=" * 58]
+        lines.append(f"Rows: {len(self.df):,} | Columns: {len(self.df.columns):,}")
+        lines.append(f"Missing cells: {int(self.df.isna().sum().sum()):,} | Exact duplicate rows: {int(self.df.duplicated().sum()):,}")
+        if numeric.empty:
+            lines.append("No numeric columns were detected.")
+        else:
+            stats = numeric.describe().T
+            stats["median"] = numeric.median()
+            stats["mode"] = numeric.apply(lambda s: s.mode().iloc[0] if not s.mode().empty else float("nan"))
+            stats["skew"] = numeric.skew()
+            stats["missing"] = numeric.isna().sum()
+            ordered = [c for c in ["count", "mean", "median", "mode", "std", "min", "25%", "50%", "75%", "max", "skew", "missing"] if c in stats.columns]
+            lines.append("\nNUMERIC STATISTICS (one row per numeric column)")
+            lines.append(stats[ordered].round(3).to_string())
+        missing = self.df.isna().sum()
+        missing = missing[missing > 0].sort_values(ascending=False)
+        lines.append("\nMISSING VALUES BY COLUMN")
+        lines.append(missing.to_string() if not missing.empty else "No missing values detected.")
+        categorical = self.df.select_dtypes(include=["object", "string", "category", "bool"])
+        if not categorical.empty:
+            lines.append("\nMOST FREQUENT CATEGORY VALUES")
+            for col in categorical.columns[:8]:
+                counts = categorical[col].dropna().astype(str).value_counts()
+                if not counts.empty:
+                    lines.append(f"{col}: {counts.index[0]} ({int(counts.iloc[0]):,} rows; {counts.iloc[0] / len(self.df) * 100:.1f}% of all rows)")
+        if len(numeric.columns) >= 2:
+            corr = numeric.corr(numeric_only=True)
+            pairs = []
+            for i, first in enumerate(corr.columns):
+                for second in corr.columns[i + 1:]:
+                    value = corr.loc[first, second]
+                    if pd.notna(value):
+                        pairs.append((abs(float(value)), str(first), str(second), float(value)))
+            if pairs:
+                _, first, second, value = max(pairs)
+                lines.append("\nRELATIONSHIP OBSERVATION")
+                lines.append(f"Largest absolute Pearson correlation: {first} and {second} (r = {value:.3f}). Correlation is not evidence of causation.")
+        lines.append("\nINTERPRETATION NOTE")
+        lines.append("Statistics describe the loaded data. Check units, data definitions, missingness and business context before making decisions.")
+        return "\n".join(lines)
+
+    # --------------------------------------------------
+    # REPORTS PAGE
+    # --------------------------------------------------
+
+    def create_reports_page(self):
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        layout.addLayout(self.create_page_heading(
+            "Reports",
+            "Export your working dataset for further use."
+        ))
+
+        card = QFrame()
+        card.setObjectName("Card")
+
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+
+        title = QLabel("Dataset Export")
+        title.setObjectName("SectionTitle")
+
+        description = QLabel(
+            "Save your current working dataset as a CSV or Excel file."
+        )
+        description.setWordWrap(True)
+        description.setStyleSheet("color: #64748B;")
+
+        export_button = QPushButton("Export Dataset")
+        export_button.setObjectName("PrimaryButton")
+        export_button.clicked.connect(self.export_data)
+
+        card_layout.addWidget(title)
+        card_layout.addWidget(description)
+        card_layout.addWidget(export_button)
+
+        layout.addWidget(card)
+        layout.addStretch()
+
+        return page
+
+    # --------------------------------------------------
+    # AI ASSISTANT PAGE
+    # --------------------------------------------------
+
+    def create_assistant_page(self):
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addLayout(self.create_page_heading(
+            "AI Business Insights",
+            "Automatic, explainable observations generated from your current dataset."
+        ))
+
+        card = QFrame()
+        card.setObjectName("Card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+        card_layout.setSpacing(12)
+
+        top_row = QHBoxLayout()
+        title = QLabel("Business insights report")
+        title.setObjectName("SectionTitle")
+        top_row.addWidget(title)
+        top_row.addStretch()
+
+        refresh_button = QPushButton("Generate insights")
+        refresh_button.setObjectName("PrimaryButton")
+        refresh_button.clicked.connect(self.generate_business_insights)
+        top_row.addWidget(refresh_button)
+        card_layout.addLayout(top_row)
+
+        note = QLabel(
+            "This first version uses transparent statistical rules rather than an external AI service. "
+            "It describes patterns in the data; it does not prove causes or guarantee future results."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #64748B; background: #F8FAFC; padding: 10px; border-radius: 6px;")
+        card_layout.addWidget(note)
+
+        self.business_insights_output = QTextEdit()
+        self.business_insights_output.setReadOnly(True)
+        self.business_insights_output.setMinimumHeight(390)
+        self.business_insights_output.setPlaceholderText(
+            "Upload a dataset, then select Generate insights to create a report."
+        )
+        self.business_insights_output.setStyleSheet(
+            "QTextEdit { background: #FFFFFF; border: 1px solid #E2E8F0; "
+            "border-radius: 8px; padding: 12px; color: #334155; }"
+        )
+        card_layout.addWidget(self.business_insights_output)
+
+        layout.addWidget(card)
+        layout.addStretch()
+        return page
+
+    def generate_business_insights(self):
+        """Create descriptive business observations from the active dataframe."""
+        if self.df is None or self.df.empty:
+            self.business_insights_output.setPlainText(
+                "No dataset is loaded. Upload a CSV or Excel file, then generate insights again."
+            )
+            return
+
+        df = self.df
+        lines = [
+            "DATAGENIUS AI | BUSINESS INSIGHTS",
+            "=" * 48,
+            f"Dataset: {self.dataset_name}",
+            f"Records: {len(df):,}    |    Columns: {len(df.columns):,}",
+            "",
+            "1. DATA QUALITY OVERVIEW",
+            "-" * 48,
+        ]
+        total_cells = int(df.shape[0] * df.shape[1])
+        missing = int(df.isna().sum().sum())
+        duplicates = int(df.duplicated().sum())
+        missing_pct = (missing / total_cells * 100) if total_cells else 0
+        lines.append(f"Missing cells: {missing:,} ({missing_pct:.1f}% of all cells)")
+        lines.append(f"Exact duplicate rows: {duplicates:,}")
+        if missing:
+            worst = df.isna().sum().sort_values(ascending=False)
+            worst = worst[worst > 0].head(3)
+            lines.append("Columns with the most missing values: " + ", ".join(
+                f"{col} ({int(count):,})" for col, count in worst.items()
+            ))
+            lines.append("Suggested review: check whether missing values are expected before filling or removing them.")
+        else:
+            lines.append("No missing cells were found in the current dataset.")
+        if duplicates:
+            lines.append("Suggested review: inspect duplicate records before removing them; some repeated transactions may be legitimate.")
+        else:
+            lines.append("No exact duplicate rows were found.")
+
+        numeric = df.select_dtypes(include="number").columns.tolist()
+        categorical = df.select_dtypes(include=["object", "string", "category"]).columns.tolist()
+        lines.extend(["", "2. NUMERIC PERFORMANCE", "-" * 48])
+        if numeric:
+            # Prioritize familiar business measures, then use remaining numeric columns.
+            preferred = [c for c in numeric if any(k in str(c).lower() for k in
+                         ("sales", "revenue", "profit", "amount", "quantity", "cost"))]
+            chosen = (preferred + [c for c in numeric if c not in preferred])[:6]
+            for col in chosen:
+                values = pd.to_numeric(df[col], errors="coerce").dropna()
+                if values.empty:
+                    continue
+                lines.append(
+                    f"{col}: average {values.mean():,.2f}; median {values.median():,.2f}; "
+                    f"range {values.min():,.2f} to {values.max():,.2f}."
+                )
+                if len(values) >= 5 and values.std() > 0:
+                    cv = values.std() / abs(values.mean()) if values.mean() else None
+                    if cv is not None and cv > 1:
+                        lines.append(f"  Observation: {col} varies considerably relative to its average; review the distribution and possible outliers.")
+        else:
+            lines.append("No numeric columns are available for numeric performance summaries.")
+
+        lines.extend(["", "3. CATEGORY HIGHLIGHTS", "-" * 48])
+        if categorical:
+            for col in categorical[:4]:
+                counts = df[col].dropna().astype(str).value_counts()
+                if not counts.empty:
+                    share = counts.iloc[0] / max(int(df[col].notna().sum()), 1) * 100
+                    lines.append(f"{col}: most frequent value is '{counts.index[0]}' ({int(counts.iloc[0]):,} rows, {share:.1f}% of non-missing values).")
+        else:
+            lines.append("No text/category columns are available for category summaries.")
+
+        lines.extend(["", "4. RELATIONSHIPS TO REVIEW", "-" * 48])
+        if len(numeric) >= 2:
+            corr = df[numeric].corr(numeric_only=True)
+            pairs = []
+            for i, col_a in enumerate(numeric):
+                for col_b in numeric[i + 1:]:
+                    value = corr.loc[col_a, col_b]
+                    if pd.notna(value):
+                        pairs.append((abs(float(value)), col_a, col_b, float(value)))
+            if pairs:
+                _, a, b, value = max(pairs, key=lambda item: item[0])
+                strength = "strong" if abs(value) >= .7 else "moderate" if abs(value) >= .4 else "weak"
+                direction = "positive" if value > 0 else "negative" if value < 0 else "near-zero"
+                lines.append(f"The strongest pairwise linear relationship found is between {a} and {b}: {direction}, {strength} (Pearson r = {value:.2f}).")
+                lines.append("Important: correlation describes association, not causation. Check context and data quality before drawing conclusions.")
+            else:
+                lines.append("No usable pairwise numeric correlations could be calculated.")
+        else:
+            lines.append("At least two numeric columns are needed to calculate correlations.")
+
+        lines.extend([
+            "", "5. PRACTICAL NEXT STEPS", "-" * 48,
+            "1. Review missing values and duplicate records before relying on the results.",
+            "2. Open Data Analysis to inspect distributions, outliers, and relationships visually.",
+            "3. Compare the highlighted categories with business context, time periods, and operational records.",
+            "4. Validate important findings against the original source system before making decisions.",
+            "", "METHODOLOGY & LIMITATIONS", "-" * 48,
+            "These insights are generated locally from the currently loaded dataframe using descriptive statistics and simple rules.",
+            "No external AI model is called. No causal inference, forecasting, or financial recommendation is being made.",
+            "Results depend on the columns, units, filters, and data quality in the uploaded dataset."
+        ])
+        self.business_insights_output.setPlainText("\n".join(lines))
+        self.statusBar().showMessage("Business insights generated from the current dataset.")
+
+    # --------------------------------------------------
+    # SETTINGS PAGE
+    # --------------------------------------------------
+
+    def create_settings_page(self):
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        layout.addLayout(self.create_page_heading(
+            "Settings",
+            "Application information and configuration."
+        ))
+
+        card = QFrame()
+        card.setObjectName("Card")
+
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+
+        info = QLabel(
+            "Application: DataGenius AI\n"
+            "Version: 0.1.0\n"
+            "Interface: PySide6\n"
+            "Data processing: Pandas\n"
+            "Theme: Light Enterprise"
+        )
+        info.setStyleSheet("font-size: 14px; line-height: 1.8;")
+
+        card_layout.addWidget(info)
+
+        layout.addWidget(card)
+        layout.addStretch()
+
+        return page
+
+    # --------------------------------------------------
+    # NAVIGATION HELPER
+    # --------------------------------------------------
+
+    def go_to_page(self, page_number):
+
+        button = self.nav_buttons[page_number]
+        self.navigate(page_number, button)
+
+    # --------------------------------------------------
+    # DATA UPLOAD
+    # --------------------------------------------------
+
+    def upload_dataset(self):
+
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Business Dataset",
+            "",
+            "Data Files (*.csv *.xlsx *.xls)"
+        )
+
+        if not file_path:
+            return
+
+        try:
+            if file_path.lower().endswith(".csv"):
+                loaded_df = pd.read_csv(file_path)
+
+            elif file_path.lower().endswith((".xlsx", ".xls")):
+                loaded_df = pd.read_excel(file_path)
+
+            else:
+                raise ValueError("Unsupported file format.")
+
+            self.df = loaded_df.copy(deep=True)
+            self.original_df = loaded_df.copy(deep=True)
+            self.dataset_name = file_path.split("/")[-1].split("\\")[-1]
+
+            self.show_data()
+            self.update_dashboard()
+
+            self.statusBar().showMessage(
+                "Dataset uploaded successfully."
+            )
+
+            # Automatically profile the uploaded dataset and show its insights.
+            self.analyze_data()
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Upload Error",
+                f"Could not load the dataset:\n{error}"
+            )
+
+    # --------------------------------------------------
+    # DISPLAY DATA
+    # --------------------------------------------------
+
+    def show_data(self):
+
+        if self.df is None:
+            self.data_info.setText("No dataset loaded. Upload a CSV or Excel file to get started.")
+            self.refresh_data_preview()
+            return
+
+        rows, columns = self.df.shape
+        missing = int(self.df.isna().sum().sum())
+        duplicates = int(self.df.duplicated().sum())
+
+        self.data_info.setText(
+            f"{self.dataset_name}  |  {rows:,} rows  |  {columns:,} columns"
+        )
+        self.data_metric_rows.value_label.setText(f"{rows:,}")
+        self.data_metric_columns.value_label.setText(f"{columns:,}")
+        self.data_metric_missing.value_label.setText(f"{missing:,}")
+        self.data_metric_duplicates.value_label.setText(f"{duplicates:,}")
+
+        column_lines = []
+        for column in self.df.columns:
+            dtype = str(self.df[column].dtype)
+            null_count = int(self.df[column].isna().sum())
+            column_lines.append(
+                f"• {column}   |   {dtype}   |   {null_count:,} missing"
+            )
+        self.data_columns_summary.setText("\n".join(column_lines))
+
+        self.refresh_data_preview()
+
+    def refresh_data_preview(self, *args):
+
+        if self.df is None:
+            self.table.clear()
+            self.table.setRowCount(0)
+            self.table.setColumnCount(0)
+            if hasattr(self, "data_search_count"):
+                self.data_search_count.setText("No data loaded")
+            return
+
+        filtered = self.df
+        search_text = self.data_search.text().strip() if hasattr(self, "data_search") else ""
+
+        if search_text:
+            searchable = self.df.astype("string").fillna("")
+            mask = searchable.apply(
+                lambda column: column.str.contains(
+                    re.escape(search_text), case=False, na=False
+                )
+            ).any(axis=1)
+            filtered = self.df.loc[mask]
+
+        total_matches = len(filtered)
+        row_limit = self.preview_rows.currentText() if hasattr(self, "preview_rows") else "500"
+        if row_limit != "All":
+            filtered = filtered.head(int(row_limit))
+
+        # Disable sorting while populating to preserve source row order.
+        self.table.setSortingEnabled(False)
+        self.table.clear()
+        self.table.setRowCount(len(filtered))
+        self.table.setColumnCount(len(filtered.columns))
+        self.table.setHorizontalHeaderLabels(
+            [str(column) for column in filtered.columns]
+        )
+
+        for row_index, (_, row_data) in enumerate(filtered.iterrows()):
+            for column_index, value in enumerate(row_data):
+                if pd.isna(value):
+                    display_value = ""
+                else:
+                    display_value = str(value)
+                item = QTableWidgetItem(display_value)
+                self.table.setItem(row_index, column_index, item)
+
+        self.table.setSortingEnabled(True)
+        self.data_search_count.setText(
+            f"Showing {len(filtered):,} of {total_matches:,} matches"
+            + (f" · {len(self.df):,} total rows" if search_text else "")
+        )
+
+    # --------------------------------------------------
+    # DASHBOARD UPDATE
+    # --------------------------------------------------
+
+    def update_dashboard(self):
+
+        if self.df is None:
+            return
+
+        # Refresh filter choices without triggering multiple redraws.
+        filter_columns = (("region_filter", "Region"),
+                          ("product_filter", "Product"),
+                          ("category_filter", "Category"))
+        for widget_name, preferred in filter_columns:
+            combo = getattr(self, widget_name, None)
+            if combo is None:
+                continue
+            match = next((c for c in self.df.columns
+                          if str(c).strip().lower() == preferred.lower()), None)
+            combo.blockSignals(True)
+            combo.clear(); combo.addItem("All")
+            if match is not None:
+                values = sorted(self.df[match].dropna().astype(str).unique().tolist())
+                combo.addItems(values)
+            combo.blockSignals(False)
+
+        # Configure date controls from the dataset's date column.
+        date_col = next((c for c in self.df.columns
+                         if str(c).strip().lower() in ("order_date", "date")), None)
+        if date_col is not None:
+            parsed_dates = pd.to_datetime(self.df[date_col], errors="coerce").dropna()
+        else:
+            parsed_dates = pd.Series(dtype="datetime64[ns]")
+
+        has_dates = not parsed_dates.empty
+        self.start_date_filter.setEnabled(has_dates)
+        self.end_date_filter.setEnabled(has_dates)
+        if has_dates:
+            min_date = parsed_dates.min().date()
+            max_date = parsed_dates.max().date()
+            self.start_date_filter.blockSignals(True)
+            self.end_date_filter.blockSignals(True)
+            self.start_date_filter.setDateRange(QDate(min_date.year, min_date.month, min_date.day),
+                                                QDate(max_date.year, max_date.month, max_date.day))
+            self.end_date_filter.setDateRange(QDate(min_date.year, min_date.month, min_date.day),
+                                              QDate(max_date.year, max_date.month, max_date.day))
+            self.start_date_filter.setDate(QDate(min_date.year, min_date.month, min_date.day))
+            self.end_date_filter.setDate(QDate(max_date.year, max_date.month, max_date.day))
+            self.start_date_filter.blockSignals(False)
+            self.end_date_filter.blockSignals(False)
+
+        self.refresh_bi_dashboard()
+
+    def handle_date_filter_changed(self, _date=None):
+        if not hasattr(self, "start_date_filter"):
+            return
+        start_date = self.start_date_filter.date()
+        end_date = self.end_date_filter.date()
+        if start_date > end_date:
+            sender = self.sender()
+            if sender is self.start_date_filter:
+                self.end_date_filter.blockSignals(True)
+                self.end_date_filter.setDate(start_date)
+                self.end_date_filter.blockSignals(False)
+            else:
+                self.start_date_filter.blockSignals(True)
+                self.start_date_filter.setDate(end_date)
+                self.start_date_filter.blockSignals(False)
+        self.refresh_bi_dashboard()
+
+    def reset_dashboard_filters(self):
+        for combo_name in ("region_filter", "product_filter", "category_filter"):
+            combo = getattr(self, combo_name, None)
+            if combo is not None:
+                combo.setCurrentIndex(0)
+        if self.df is not None:
+            date_col = next((c for c in self.df.columns
+                             if str(c).strip().lower() in ("order_date", "date")), None)
+            if date_col is not None:
+                dates = pd.to_datetime(self.df[date_col], errors="coerce").dropna()
+                if not dates.empty:
+                    self.start_date_filter.setDate(QDate(dates.min().year, dates.min().month, dates.min().day))
+                    self.end_date_filter.setDate(QDate(dates.max().year, dates.max().month, dates.max().day))
+        self.refresh_bi_dashboard()
+
+    def _filtered_business_data(self):
+        data = self.df.copy()
+        for widget_name, preferred in (("region_filter", "Region"),
+                                        ("product_filter", "Product"),
+                                        ("category_filter", "Category")):
+            combo = getattr(self, widget_name, None)
+            if combo is None or combo.currentText() == "All":
+                continue
+            column = next((c for c in data.columns
+                           if str(c).strip().lower() == preferred.lower()), None)
+            if column is not None:
+                data = data[data[column].astype(str) == combo.currentText()]
+
+        date_col = next((c for c in data.columns
+                         if str(c).strip().lower() in ("order_date", "date")), None)
+        if date_col is not None and self.start_date_filter.isEnabled():
+            dates = pd.to_datetime(data[date_col], errors="coerce")
+            start = pd.Timestamp(self.start_date_filter.date().toString("yyyy-MM-dd"))
+            end = pd.Timestamp(self.end_date_filter.date().toString("yyyy-MM-dd")) + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+            data = data[dates.between(start, end)]
+        return data
+
+    def refresh_bi_dashboard(self):
+        if hasattr(self, "dashboard_dataset_label"):
+            dataset_name = getattr(self, "dataset_name", "No dataset uploaded")
+            self.dashboard_dataset_label.setText(
+                dataset_name.upper() if self.df is not None else "NO DATASET"
+            )
+
+        if self.df is None or not hasattr(self, "bi_canvas_sales"):
+            return
+
+        data = self._filtered_business_data()
+        lower_columns = {str(c).strip().lower(): c for c in data.columns}
+        sales_col = lower_columns.get("sales") or lower_columns.get("revenue")
+        profit_col = lower_columns.get("profit")
+        order_col = lower_columns.get("order_id")
+        date_col = lower_columns.get("order_date") or lower_columns.get("date")
+        region_col = lower_columns.get("region")
+
+        def numeric_sum(column):
+            return pd.to_numeric(data[column], errors="coerce").sum() if column else None
+
+        revenue = numeric_sum(sales_col)
+        profit = numeric_sum(profit_col)
+        orders = data[order_col].nunique() if order_col else len(data)
+        average = (revenue / orders) if sales_col and orders else None
+
+        self.rows_value.setText(f"₹{revenue:,.0f}" if revenue is not None else "N/A")
+        self.columns_value.setText(f"₹{profit:,.0f}" if profit is not None else "N/A")
+        self.missing_value.setText(f"{orders:,.0f}")
+        self.duplicates_value.setText(f"₹{average:,.0f}" if average is not None else "N/A")
+        margin = (profit / revenue * 100) if profit is not None and revenue not in (None, 0) else None
+        self.margin_value.setText(f"{margin:.1f}%" if margin is not None else "N/A")
+
+        # Monthly sales chart: selectable Line, Bar or Area.
+        self.bi_figure_sales.clear()
+        ax = self.bi_figure_sales.add_subplot(111)
+        if sales_col and date_col:
+            dates = pd.to_datetime(data[date_col], errors="coerce")
+            values = pd.to_numeric(data[sales_col], errors="coerce")
+            trend = pd.DataFrame({"date": dates, "sales": values}).dropna()
+            if not trend.empty:
+                monthly = trend.set_index("date").resample("MS")["sales"].sum()
+                chart_type = self.sales_chart_type.currentText()
+                if chart_type == "Bar":
+                    ax.bar(monthly.index, monthly.values, width=22, alpha=0.88)
+                elif chart_type == "Area":
+                    ax.fill_between(monthly.index, monthly.values, alpha=0.22)
+                    ax.plot(monthly.index, monthly.values, linewidth=2)
+                else:
+                    ax.plot(monthly.index, monthly.values, marker="o", linewidth=2.2, markersize=4)
+                ax.set_ylabel("Revenue", color="#475569")
+                ax.set_xlabel("Month", color="#475569")
+                ax.tick_params(axis="x", rotation=30, labelsize=8, colors="#64748B")
+                ax.tick_params(axis="y", labelsize=8, colors="#64748B")
+                ax.grid(axis="y", alpha=0.22, linestyle="--")
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+            else:
+                ax.text(.5, .5, "No valid date and sales values", ha="center", va="center", color="#64748B")
+                ax.set_axis_off()
+        else:
+            ax.text(.5, .5, "Add Sales/Revenue and Order_Date/Date columns\nfor a monthly trend", ha="center", va="center", color="#64748B")
+            ax.set_axis_off()
+        self.bi_figure_sales.tight_layout()
+        self.bi_canvas_sales.draw_idle()
+
+        # Regional chart: selectable Bar, Column or Donut.
+        self.bi_figure_region.clear()
+        ax2 = self.bi_figure_region.add_subplot(111)
+        if sales_col and region_col:
+            regional = data.assign(
+                _sales=pd.to_numeric(data[sales_col], errors="coerce")
+            ).groupby(region_col)["_sales"].sum().sort_values(ascending=False).head(10)
+            if not regional.empty:
+                chart_type = self.region_chart_type.currentText()
+                if chart_type == "Donut":
+                    wedges, _ = ax2.pie(
+                        regional.values, startangle=90,
+                        wedgeprops={"width": 0.42, "edgecolor": "white"}
+                    )
+                    ax2.legend(
+                        wedges, [str(label) for label in regional.index],
+                        title="Region", loc="center left", bbox_to_anchor=(0.98, 0.5),
+                        frameon=False, fontsize=8
+                    )
+                    ax2.set_aspect("equal")
+                elif chart_type == "Column":
+                    ax2.bar([str(x) for x in regional.index], regional.values, alpha=0.88)
+                    ax2.set_ylabel("Revenue", color="#475569")
+                    ax2.tick_params(axis="x", rotation=25, labelsize=8, colors="#64748B")
+                else:
+                    ax2.barh([str(x) for x in regional.index[::-1]], regional.values[::-1], alpha=0.88)
+                    ax2.set_xlabel("Revenue", color="#475569")
+                    ax2.tick_params(axis="y", labelsize=8, colors="#64748B")
+                ax2.tick_params(axis="x", labelsize=8, colors="#64748B")
+                ax2.grid(axis="x" if chart_type == "Bar" else "y", alpha=0.22, linestyle="--")
+                ax2.spines["top"].set_visible(False)
+                ax2.spines["right"].set_visible(False)
+            else:
+                ax2.text(.5, .5, "No regional sales data", ha="center", va="center", color="#64748B")
+                ax2.set_axis_off()
+        else:
+            ax2.text(.5, .5, "Add Sales/Revenue and Region columns\nfor regional comparison", ha="center", va="center", color="#64748B")
+            ax2.set_axis_off()
+        self.bi_figure_region.tight_layout()
+        self.bi_canvas_region.draw_idle()
+
+        date_note = ""
+        if self.start_date_filter.isEnabled():
+            date_note = (f" | Date range: {self.start_date_filter.date().toString('dd MMM yyyy')} "
+                         f"to {self.end_date_filter.date().toString('dd MMM yyyy')}")
+        self.bi_status.setText(
+            f"Showing {len(data):,} of {len(self.df):,} rows | "
+            f"Missing values: {int(data.isnull().sum().sum()):,} | "
+            f"Duplicate rows: {int(data.duplicated().sum()):,}{date_note}"
+        )
+
+    # --------------------------------------------------
+    # DATA ANALYSIS
+    # --------------------------------------------------
+
+    def analyze_data(self):
+
+        if self.df is None:
+            QMessageBox.warning(
+                self,
+                "No Dataset",
+                "Please upload a dataset before analysis."
+            )
+            return
+
+        numeric_columns = self.df.select_dtypes(
+            include="number"
+        ).columns.tolist()
+
+        text_columns = self.df.select_dtypes(
+            include=["object", "string"]
+        ).columns.tolist()
+
+        missing_by_column = self.df.isnull().sum()
+        missing_by_column = missing_by_column[
+            missing_by_column > 0
+        ]
+
+        report = []
+        report.append("DATAGENIUS AI - DATASET ANALYSIS")
+        report.append("=" * 45)
+
+        report.append(f"Dataset: {self.dataset_name}")
+        report.append(f"Total rows: {len(self.df):,}")
+        report.append(f"Total columns: {len(self.df.columns):,}")
+        report.append(
+            f"Missing values: {int(self.df.isnull().sum().sum()):,}"
+        )
+        report.append(
+            f"Duplicate rows: {int(self.df.duplicated().sum()):,}"
+        )
+
+        report.append("\nNUMERIC COLUMNS")
+        report.append("-" * 45)
+
+        if numeric_columns:
+            report.append(", ".join(map(str, numeric_columns)))
+
+            report.append("\nNUMERIC SUMMARY")
+            report.append(
+                self.df[numeric_columns].describe().round(2).to_string()
+            )
+        else:
+            report.append("No numeric columns found.")
+
+        report.append("\nTEXT COLUMNS")
+        report.append("-" * 45)
+
+        if text_columns:
+            report.append(", ".join(map(str, text_columns)))
+        else:
+            report.append("No text columns found.")
+
+        report.append("\nMISSING VALUES BY COLUMN")
+        report.append("-" * 45)
+
+        if not missing_by_column.empty:
+            report.append(missing_by_column.to_string())
+        else:
+            report.append("No missing values found.")
+
+        # Rule-based business insights. These are descriptive observations,
+        # not guarantees or causal explanations.
+        report.append("\nAUTOMATIC BUSINESS INSIGHTS")
+        report.append("-" * 45)
+
+        total_cells = int(self.df.shape[0] * self.df.shape[1])
+        missing_count = int(self.df.isnull().sum().sum())
+        missing_percent = (missing_count / total_cells * 100) if total_cells else 0
+        duplicate_count = int(self.df.duplicated().sum())
+
+        if missing_count:
+            report.append(
+                f"{missing_count:,} cells ({missing_percent:.1f}%) are missing. "
+                "Review these values before using the data for decisions."
+            )
+        else:
+            report.append("Data completeness: no missing cells were detected.")
+
+        if duplicate_count:
+            report.append(
+                f"{duplicate_count:,} duplicate rows were detected. "
+                "Review them before removing records."
+            )
+        else:
+            report.append("No exact duplicate rows were detected.")
+
+        if numeric_columns:
+            for column in numeric_columns[:5]:
+                series = pd.to_numeric(self.df[column], errors="coerce").dropna()
+                if not series.empty:
+                    report.append(
+                        f"{column}: average {series.mean():,.2f}; "
+                        f"minimum {series.min():,.2f}; maximum {series.max():,.2f}."
+                    )
+
+        # Show the most frequent value for a small number of categorical fields.
+        categorical_columns = self.df.select_dtypes(
+            include=["object", "string", "category"]
+        ).columns.tolist()
+        for column in categorical_columns[:3]:
+            counts = self.df[column].dropna().astype(str).value_counts()
+            if not counts.empty:
+                report.append(
+                    f"Most common {column}: {counts.index[0]} "
+                    f"({int(counts.iloc[0]):,} records)."
+                )
+
+        if len(numeric_columns) >= 2:
+            correlation = self.df[numeric_columns].corr(numeric_only=True)
+            pairs = []
+            for i, first in enumerate(numeric_columns):
+                for second in numeric_columns[i + 1:]:
+                    value = correlation.loc[first, second]
+                    if pd.notna(value):
+                        pairs.append((abs(float(value)), first, second, float(value)))
+            if pairs:
+                _, first, second, value = max(pairs, key=lambda item: item[0])
+                report.append(
+                    f"Strongest numeric relationship in this dataset: "
+                    f"{first} and {second} (correlation {value:.2f}). "
+                    "Correlation does not prove causation."
+                )
+
+        report.append("\nCHART NOTE")
+        report.append(
+            "The chart below is selected from the available columns. "
+            "Check the labels and business meaning before interpreting it."
+        )
+
+        self.analysis_output.setPlainText(self.build_statistical_profile())
+        self.refresh_advanced_analysis_options()
+        self.generate_recommended_chart(numeric_columns, categorical_columns)
+        if hasattr(self, "analysis_chart_type"):
+            self.refresh_advanced_analysis_chart()
+
+        self.update_dashboard()
+        self.statusBar().showMessage("Automatic analysis and chart generation completed.")
+
+        self.go_to_page(3)
+
+    # --------------------------------------------------
+    # AUTOMATIC CHART RECOMMENDATION
+    # --------------------------------------------------
+
+    def generate_recommended_chart(self, numeric_columns=None, categorical_columns=None):
+
+        if self.df is None or not hasattr(self, "chart_canvas"):
+            return
+
+        if numeric_columns is None:
+            numeric_columns = self.df.select_dtypes(include="number").columns.tolist()
+        if categorical_columns is None:
+            categorical_columns = self.df.select_dtypes(
+                include=["object", "string", "category"]
+            ).columns.tolist()
+
+        self.chart_figure.clear()
+        ax = self.chart_figure.add_subplot(111)
+        ax.set_facecolor("#FFFFFF")
+        self.chart_figure.patch.set_facecolor("#FFFFFF")
+
+        # Prefer a category-vs-numeric comparison when the category has
+        # a manageable number of distinct values.
+        usable_categories = [
+            column for column in categorical_columns
+            if 1 < self.df[column].nunique(dropna=True) <= 20
+        ]
+
+        if numeric_columns and usable_categories:
+            value_column = numeric_columns[0]
+            category_column = usable_categories[0]
+            plot_data = self.df[[category_column, value_column]].copy()
+            plot_data[value_column] = pd.to_numeric(
+                plot_data[value_column], errors="coerce"
+            )
+            grouped = (
+                plot_data.dropna()
+                .groupby(category_column, observed=False)[value_column]
+                .mean()
+                .sort_values(ascending=False)
+                .head(12)
+            )
+
+            if not grouped.empty:
+                grouped.plot(kind="bar", ax=ax, width=0.65)
+                ax.set_title(f"Average {value_column} by {category_column}")
+                ax.set_xlabel(str(category_column))
+                ax.set_ylabel(f"Average {value_column}")
+                ax.tick_params(axis="x", rotation=25)
+            else:
+                self._draw_numeric_histogram(ax, numeric_columns[0])
+
+        elif numeric_columns:
+            self._draw_numeric_histogram(ax, numeric_columns[0])
+
+        elif usable_categories:
+            category_column = usable_categories[0]
+            counts = self.df[category_column].dropna().astype(str).value_counts().head(12)
+            counts.plot(kind="bar", ax=ax, width=0.65)
+            ax.set_title(f"Records by {category_column}")
+            ax.set_xlabel(str(category_column))
+            ax.set_ylabel("Number of records")
+            ax.tick_params(axis="x", rotation=25)
+
+        else:
+            ax.text(
+                0.5, 0.5,
+                "No suitable numeric or categorical column was found for a chart.",
+                ha="center", va="center", wrap=True
+            )
+            ax.set_axis_off()
+
+        ax.grid(axis="y", alpha=0.2)
+        self.chart_figure.tight_layout()
+        self.chart_canvas.draw_idle()
+
+    def _draw_numeric_histogram(self, ax, column):
+        values = pd.to_numeric(self.df[column], errors="coerce").dropna()
+        if values.empty:
+            ax.text(0.5, 0.5, "No numeric values available to plot.", ha="center", va="center")
+            ax.set_axis_off()
+            return
+        ax.hist(values, bins=min(20, max(5, int(len(values) ** 0.5))), edgecolor="white")
+        ax.set_title(f"Distribution of {column}")
+        ax.set_xlabel(str(column))
+        ax.set_ylabel("Number of records")
+
+    # --------------------------------------------------
+    # CLEANING: TRIM WHITESPACE
+    # --------------------------------------------------
+
+    # ADVANCED DATA QUALITY / CLEANING HELPERS
+
+    def _prepare_cleaning_action(self):
+        if self.df is None:
+            QMessageBox.warning(self, "No Dataset", "Please upload a dataset first.")
+            return False
+        self.cleaning_history.append(self.df.copy(deep=True))
+        return True
+
+    def _finish_cleaning_action(self, message):
+        self.show_data()
+        self.update_dashboard()
+        self.refresh_quality_profile()
+        self.cleaning_result.setText(message)
+        self.statusBar().showMessage(message, 6000)
+
+    def refresh_quality_profile(self):
+        if self.df is None:
+            self.quality_summary.setText("Upload a dataset to generate a quality profile.")
+            self.outlier_column.clear()
+            return
+        rows, columns = self.df.shape
+        missing_cells = int(self.df.isna().sum().sum())
+        duplicate_rows = int(self.df.duplicated().sum())
+        missing_columns = int((self.df.isna().sum() > 0).sum())
+        completeness = 100.0 if rows * columns == 0 else 100.0 * (1 - missing_cells / (rows * columns))
+        self.quality_summary.setText(
+            f"Rows: {rows:,} | Columns: {columns:,} | Missing cells: {missing_cells:,} | "
+            f"Columns with missing data: {missing_columns:,} | Exact duplicate rows: {duplicate_rows:,} | "
+            f"Completeness: {completeness:.2f}%"
+        )
+        current = self.outlier_column.currentText()
+        numeric_columns = [str(c) for c in self.df.select_dtypes(include="number").columns]
+        self.outlier_column.blockSignals(True)
+        self.outlier_column.clear()
+        self.outlier_column.addItems(numeric_columns)
+        if current in numeric_columns:
+            self.outlier_column.setCurrentText(current)
+        self.outlier_column.blockSignals(False)
+
+    def apply_missing_value_strategy(self):
+        if not self._prepare_cleaning_action():
+            return
+        before = int(self.df.isna().sum().sum())
+        cleaned = self.df.copy(deep=True)
+        strategy = self.missing_strategy.currentText()
+        if strategy == "Drop rows containing missing values":
+            old_rows = len(cleaned)
+            cleaned = cleaned.dropna().copy()
+            message = f"Missing-value treatment complete: removed {old_rows - len(cleaned):,} rows."
+        elif strategy == "Fill numeric with median; text with mode":
+            for column in cleaned.columns:
+                if cleaned[column].isna().any():
+                    if pd.api.types.is_numeric_dtype(cleaned[column]):
+                        median = cleaned[column].median()
+                        if pd.notna(median):
+                            cleaned[column] = cleaned[column].fillna(median)
+                    else:
+                        modes = cleaned[column].mode(dropna=True)
+                        if not modes.empty:
+                            cleaned[column] = cleaned[column].fillna(modes.iloc[0])
+            after = int(cleaned.isna().sum().sum())
+            message = f"Median/mode treatment complete: filled {before - after:,} cells; {after:,} remain."
+        else:
+            value = self.missing_constant.currentText()
+            cleaned = cleaned.fillna(0 if value == "0" else value)
+            after = int(cleaned.isna().sum().sum())
+            message = f"Constant treatment complete: filled {before - after:,} cells."
+        self.df = cleaned
+        self._finish_cleaning_action(message)
+
+    def standardize_column_names(self):
+        if not self._prepare_cleaning_action():
+            return
+        cleaned = self.df.copy(deep=True)
+        names = []
+        for column in cleaned.columns:
+            name = re.sub(r"[^a-z0-9]+", "_", str(column).strip().lower())
+            name = re.sub(r"_+", "_", name).strip("_") or "column"
+            names.append(name)
+        counts, unique_names = {}, []
+        for name in names:
+            counts[name] = counts.get(name, 0) + 1
+            unique_names.append(name if counts[name] == 1 else f"{name}_{counts[name]}")
+        cleaned.columns = unique_names
+        changed = sum(str(old) != new for old, new in zip(self.df.columns, unique_names))
+        self.df = cleaned
+        self._finish_cleaning_action(f"Column-name standardization complete: {changed} names updated.")
+
+    def _get_iqr_outlier_mask(self, column):
+        values = pd.to_numeric(self.df[column], errors="coerce")
+        valid = values.dropna()
+        if valid.empty:
+            return pd.Series(False, index=self.df.index)
+        q1, q3 = valid.quantile(0.25), valid.quantile(0.75)
+        iqr = q3 - q1
+        if pd.isna(iqr) or iqr == 0:
+            return pd.Series(False, index=self.df.index)
+        return (values < q1 - 1.5 * iqr) | (values > q3 + 1.5 * iqr)
+
+    def review_outliers(self):
+        if self.df is None:
+            QMessageBox.warning(self, "No Dataset", "Please upload a dataset first.")
+            return
+        column = self.outlier_column.currentText()
+        if not column:
+            QMessageBox.information(self, "No Numeric Column", "No numeric columns are available.")
+            return
+        count = int(self._get_iqr_outlier_mask(column).sum())
+        QMessageBox.information(
+            self, "IQR Outlier Review",
+            f"Column: {column}\nPotential outlier rows: {count:,}\n\n"
+            "IQR flags values outside Q1 - 1.5×IQR and Q3 + 1.5×IQR. "
+            "Flagged values may be valid business events; review before removal."
+        )
+        self.cleaning_result.setText(f"Outlier review for '{column}': {count:,} rows flagged. No data changed.")
+
+    def remove_outliers(self):
+        if self.df is None:
+            QMessageBox.warning(self, "No Dataset", "Please upload a dataset first.")
+            return
+        column = self.outlier_column.currentText()
+        if not column:
+            QMessageBox.information(self, "No Numeric Column", "No numeric columns are available.")
+            return
+        mask = self._get_iqr_outlier_mask(column)
+        count = int(mask.sum())
+        if count == 0:
+            QMessageBox.information(self, "No Outliers Found", "No rows were flagged by the IQR rule.")
+            return
+        answer = QMessageBox.question(
+            self, "Confirm Outlier Removal",
+            f"The IQR rule flags {count:,} rows in '{column}'. Some may be valid records. Remove them?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if not self._prepare_cleaning_action():
+            return
+        self.df = self.df.loc[~mask].copy()
+        self._finish_cleaning_action(f"Outlier removal complete: removed {count:,} rows from '{column}'.")
+
+    def undo_cleaning(self):
+        if not self.cleaning_history:
+            QMessageBox.information(self, "Nothing to Undo", "There are no cleaning actions to reverse.")
+            return
+        self.df = self.cleaning_history.pop()
+        self._finish_cleaning_action("Last cleaning action undone. Previous working data restored.")
+
+    def trim_whitespace(self):
+
+        if self.df is None:
+            QMessageBox.warning(
+                self,
+                "No Dataset",
+                "Please upload a dataset first."
+            )
+            return
+
+        self.cleaning_history.append(self.df.copy(deep=True))
+        cleaned = self.df.copy(deep=True)
+        changes = 0
+
+        for column in cleaned.select_dtypes(
+            include=["object", "string"]
+        ).columns:
+
+            original = cleaned[column]
+
+            trimmed = original.map(
+                lambda value: value.strip()
+                if isinstance(value, str)
+                else value
+            )
+
+            changes += int((original != trimmed).sum())
+            cleaned[column] = trimmed
+
+        self.df = cleaned
+
+        self.show_data()
+        self.update_dashboard()
+
+        self.cleaning_result.setText(
+            f"Whitespace cleaning completed. "
+            f"{changes:,} text values were corrected."
+        )
+
+        self.statusBar().showMessage("Whitespace cleaning completed.")
+
+    # --------------------------------------------------
+    # CLEANING: REMOVE DUPLICATES
+    # --------------------------------------------------
+
+    def remove_duplicates(self):
+
+        if self.df is None:
+            QMessageBox.warning(
+                self,
+                "No Dataset",
+                "Please upload a dataset first."
+            )
+            return
+
+        self.cleaning_history.append(self.df.copy(deep=True))
+        before = len(self.df)
+
+        cleaned = self.df.copy(deep=True)
+        cleaned = cleaned.drop_duplicates().copy()
+
+        removed = before - len(cleaned)
+
+        self.df = cleaned
+
+        self.show_data()
+        self.update_dashboard()
+
+        self.cleaning_result.setText(
+            f"Duplicate removal completed. "
+            f"{removed:,} duplicate rows were removed."
+        )
+
+        self.statusBar().showMessage("Duplicate removal completed.")
+
+    # --------------------------------------------------
+    # EXPORT DATA
+    # --------------------------------------------------
+
+    def export_data(self):
+
+        if self.df is None:
+            QMessageBox.warning(
+                self,
+                "No Dataset",
+                "Please upload a dataset first."
+            )
+            return
+
+        file_path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Export Dataset",
+            "cleaned_dataset.xlsx",
+            "Excel Files (*.xlsx);;CSV Files (*.csv)"
+        )
+
+        if not file_path:
+            return
+
+        try:
+            if file_path.lower().endswith(".csv"):
+                self.df.to_csv(file_path, index=False)
+
+            elif file_path.lower().endswith(".xlsx"):
+                self.df.to_excel(file_path, index=False)
+
+            else:
+                if "CSV" in selected_filter:
+                    file_path += ".csv"
+                    self.df.to_csv(file_path, index=False)
+                else:
+                    file_path += ".xlsx"
+                    self.df.to_excel(file_path, index=False)
+
+            QMessageBox.information(
+                self,
+                "Export Successful",
+                f"Your dataset was exported successfully:\n{file_path}"
+            )
+
+            self.statusBar().showMessage("Dataset exported successfully.")
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Export Error",
+                str(error)
+            )
+
+
+# ------------------------------------------------------
+# START APPLICATION
+# ------------------------------------------------------
+
+if __name__ == "__main__":
+
+    app = QApplication(sys.argv)
+
+    window = DataGeniusAI()
+    window.show()
+
+    sys.exit(app.exec())
